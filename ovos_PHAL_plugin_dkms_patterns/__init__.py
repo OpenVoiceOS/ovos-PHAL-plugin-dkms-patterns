@@ -40,7 +40,7 @@ STATES = {
 }
 
 # bus event: driver sound name (the `sounds` file lists the names)
-SOUNDS = {"recognizer_loop:wakeword": "chirp"}
+SOUNDS = {"ovos.listener.wakeword": "chirp"}
 SAY_MAX_BYTES = 256  # the driver rejects a longer write with EINVAL
 
 
@@ -63,10 +63,10 @@ def find_button():
 class DKMSPatternsPlugin(PHALPlugin):
     """Config: "states" overrides STATES entries, as {"listening": ["spin", "00c0ff", 1200]}.
 
-    "sounds" maps bus events to a driver sound name, as {"recognizer_loop:wakeword": "beep"};
+    "sounds" maps bus events to a driver sound name, as {"ovos.listener.wakeword": "beep"};
     it replaces SOUNDS. It has an effect only when the driver has a `sound` file (the AIY buzzer).
 
-    "say" (default true): write the text of each "speak" message to the driver's `say` file,
+    "say" (default true): write the text of each "ovos.utterance.speak" message to the driver's `say` file,
     which plays it as droid beeps. It has an effect only when the driver has a `say` file.
     """
 
@@ -80,26 +80,26 @@ class DKMSPatternsPlugin(PHALPlugin):
                 continue
             self.states[k] = tuple(v)
         self.lock = threading.Lock()
-        self.state = "idle"
         self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
         self.running = True
+        # canonical topics: OVOS-AUDIO-IN-1, OVOS-PIPELINE-1, OVOS-AUDIO-1
         events = {
-            "recognizer_loop:wakeword": "listening",
-            "recognizer_loop:record_begin": "listening",
-            "recognizer_loop:record_end": "thinking",
-            "recognizer_loop:audio_output_start": "speaking",
-            "recognizer_loop:audio_output_end": "idle",
+            "ovos.listener.wakeword": "listening",
+            "ovos.listener.record.started": "listening",
+            "ovos.utterance.handle": "thinking",
+            "ovos.audio.output.started": "speaking",
+            "ovos.audio.output.ended": "idle",
             "ovos.utterance.handled": "idle",
-            "recognizer_loop:speech.recognition.unknown": "idle",
-            "complete_intent_failure": "error",
+            "ovos.stt.failed": "idle",
+            "ovos.intent.unmatched": "error",
         }
         for event, state in events.items():
             self.bus.on(event, lambda m, s=state: self.show(s))
         for event, sound in self.sounds.items():
             self.bus.on(event, lambda m, s=sound: self.play(s))
         if self.config.get("say", True):
-            self.bus.on("speak", self.handle_speak)
+            self.bus.on("ovos.utterance.speak", self.handle_speak)
         self.bus.on("mycroft.mic.mute", self.handle_mute)
         self.bus.on("mycroft.mic.unmute", self.handle_unmute)
         if self.dir:
@@ -124,10 +124,6 @@ class DKMSPatternsPlugin(PHALPlugin):
         pattern, color, period = self.states[state]
         # three writes make one state: events arrive on several bus threads
         with self.lock:
-            # hivemind-core can send record_end after the STT result
-            if state == "thinking" and self.state != "listening":
-                return
-            self.state = state
             self._write_state(state, pattern, color, period)
 
     def _write_state(self, state, pattern, color, period):
@@ -176,7 +172,7 @@ class DKMSPatternsPlugin(PHALPlugin):
                     _, _, ev_type, code, value = EVENT.unpack(data)
                     if ev_type == EV_KEY and code in LISTEN_CODES and value == 1:
                         LOG.info("button: listen")
-                        self.bus.emit(Message("mycroft.mic.listen"))
+                        self.bus.emit(Message("ovos.mic.listen"))
         except OSError as e:
             LOG.error(f"button {self.button}: {e}")
 

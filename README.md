@@ -1,21 +1,21 @@
 # ovos-PHAL-plugin-dkms-patterns
 
-An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker-2mic`, `aiy-patterns`, `mark1-faceplate` and `leds-sj201`. It shows the listener states on the LEDs, plays a sound on the wake word when the driver has a buzzer, and a press of the board button sends `mycroft.mic.listen`.
+An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker-2mic`, `aiy-patterns`, `mark1-faceplate` and `leds-sj201`. It shows the listener states on the LEDs, plays a sound on the wake word when the driver has a buzzer, and a press of the board button sends `ovos.mic.listen`.
 
 | State | Bus messages | Pattern |
 | :--- | :--- | :--- |
-| listening | `recognizer_loop:wakeword`, `recognizer_loop:record_begin` | `spin` 00c0ff |
-| thinking | `recognizer_loop:record_end` | `pulse` 8000ff |
-| speaking | `recognizer_loop:audio_output_start` | `breathe` 00ff40 |
-| idle | `recognizer_loop:audio_output_end`, `ovos.utterance.handled`, `recognizer_loop:speech.recognition.unknown` | `off` |
+| listening | `ovos.listener.wakeword`, `ovos.listener.record.started` | `spin` 00c0ff |
+| thinking | `ovos.utterance.handle` | `pulse` 8000ff |
+| speaking | `ovos.audio.output.started` | `breathe` 00ff40 |
+| idle | `ovos.audio.output.ended`, `ovos.utterance.handled`, `ovos.stt.failed` | `off` |
 | muted | `mycroft.mic.mute` | `solid` ff0000 |
-| error | `complete_intent_failure` | `strobe` ff4000 |
+| error | `ovos.intent.unmatched` | `strobe` ff4000 |
 
 ## Sounds and button
 
-When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` to it on `recognizer_loop:wakeword`. The config key `sounds` replaces this map of bus events to driver sound names, for example `{"recognizer_loop:wakeword": "chirp", "recognizer_loop:record_end": "ok"}`.
+When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` to it on `ovos.listener.wakeword`. The config key `sounds` replaces this map of bus events to driver sound names, for example `{"ovos.listener.wakeword": "chirp", "ovos.listener.record.ended": "ok"}`.
 
-When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `speak` message to it, and the buzzer plays the text as droid beeps. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
+When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `ovos.utterance.speak` message to it, and the buzzer plays the text as droid beeps. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
 
 | Board | Driver directory | Button input device | Key |
 | :--- | :--- | :--- | :--- |
