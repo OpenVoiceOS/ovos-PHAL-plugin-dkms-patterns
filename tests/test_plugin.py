@@ -136,3 +136,35 @@ def test_bad_state_config_is_ignored(tmp_path, monkeypatch):
     monkeypatch.setattr(mod, "find_button", lambda: None)
     p = mod.DKMSPatternsPlugin(bus=FakeBus(), config={"states": {"idle": ["off"]}})
     assert p.states["idle"] == mod.STATES["idle"]
+
+
+def test_speak_writes_text_to_say(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message("speak", {"utterance": "hello there"}))  # no say file: nothing made
+    assert not (d / "say").exists()
+    (d / "say").write_text("")
+    bus.emit(Message("speak", {"utterance": "hello\nthere?"}))
+    assert (d / "say").read_text() == "hello there?\n"
+
+
+def test_speak_is_cut_to_the_driver_limit(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    (d / "say").write_text("")
+    bus.emit(Message("speak", {"utterance": "é" * 300}))
+    written = (d / "say").read_bytes()
+    assert len(written) == 255  # 127 two-byte letters + newline
+    assert written.decode() == "é" * 127 + "\n"
+
+
+def test_say_can_be_turned_off(tmp_path, monkeypatch):
+    from ovos_bus_client.message import Message
+    for attr in ("pattern", "pattern_color", "pattern_period_ms", "say"):
+        (tmp_path / attr).write_text("")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    monkeypatch.setattr(mod, "find_button", lambda: None)
+    bus = FakeBus()
+    mod.DKMSPatternsPlugin(bus=bus, config={"say": False})
+    bus.emit(Message("speak", {"utterance": "hello"}))
+    assert (tmp_path / "say").read_text() == ""

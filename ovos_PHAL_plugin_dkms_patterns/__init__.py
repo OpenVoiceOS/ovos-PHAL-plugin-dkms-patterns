@@ -41,6 +41,7 @@ STATES = {
 
 # bus event: driver sound name (the `sounds` file lists the names)
 SOUNDS = {"recognizer_loop:wakeword": "chirp"}
+SAY_MAX_BYTES = 256  # the driver rejects a longer write with EINVAL
 
 
 def find_driver_dir():
@@ -64,6 +65,9 @@ class DKMSPatternsPlugin(PHALPlugin):
 
     "sounds" maps bus events to a driver sound name, as {"recognizer_loop:wakeword": "beep"};
     it replaces SOUNDS. It has an effect only when the driver has a `sound` file (the AIY buzzer).
+
+    "say" (default true): write the text of each "speak" message to the driver's `say` file,
+    which plays it as droid beeps. It has an effect only when the driver has a `say` file.
     """
 
     def __init__(self, bus=None, config=None):
@@ -93,6 +97,8 @@ class DKMSPatternsPlugin(PHALPlugin):
             self.bus.on(event, lambda m, s=state: self.show(s))
         for event, sound in self.sounds.items():
             self.bus.on(event, lambda m, s=sound: self.play(s))
+        if self.config.get("say", True):
+            self.bus.on("speak", self.handle_speak)
         self.bus.on("mycroft.mic.mute", self.handle_mute)
         self.bus.on("mycroft.mic.unmute", self.handle_unmute)
         if self.dir:
@@ -136,6 +142,16 @@ class DKMSPatternsPlugin(PHALPlugin):
             self.write("sound", sound)
         except OSError as e:
             LOG.error(f"buzzer {sound}: {e}")
+
+    def handle_speak(self, message):
+        if not self.dir or not os.path.exists(self.dir + "say"):
+            return
+        text = message.data.get("utterance", "").replace("\n", " ")
+        text = text.encode()[:SAY_MAX_BYTES - 1].decode(errors="ignore")
+        try:
+            self.write("say", text)
+        except OSError as e:
+            LOG.error(f"say: {e}")
 
     def handle_mute(self, message=None):
         self.muted = True

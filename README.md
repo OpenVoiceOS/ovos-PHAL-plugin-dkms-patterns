@@ -15,6 +15,8 @@ An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker
 
 When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` to it on `recognizer_loop:wakeword`. The config key `sounds` replaces this map of bus events to driver sound names, for example `{"recognizer_loop:wakeword": "chirp", "recognizer_loop:record_end": "ok"}`.
 
+When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `speak` message to it, and the buzzer plays the text as droid beeps. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
+
 | Board | Driver directory | Button input device | Key |
 | :--- | :--- | :--- | :--- |
 | ReSpeaker 2-mic | `/sys/bus/spi/drivers/respeaker-2mic/*/` | `respeaker_button` | `BTN_0` |
