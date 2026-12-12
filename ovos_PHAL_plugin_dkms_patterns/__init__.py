@@ -19,9 +19,11 @@ DRIVER_DIRS = (
     "/sys/bus/serial/drivers/mark1-faceplate/*/",
     "/sys/bus/i2c/drivers/leds-sj201/*/",
 )
-BUTTON_NAMES = ("respeaker_button", "Mycroft Mark 1 faceplate")
+BUTTON_NAMES = ("respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button")
 EV_KEY = 1
 BTN_0 = 0x100
+KEY_VOICECOMMAND = 582  # the AIY bonnet button
+LISTEN_CODES = (BTN_0, KEY_VOICECOMMAND)
 # struct input_event: timeval (two longs), type, code, value
 EVENT = struct.Struct("llHHi")
 
@@ -34,6 +36,9 @@ STATES = {
     "muted": ("solid", "ff0000", None),
     "error": ("strobe", "ff4000", 600),
 }
+
+# bus event: driver sound name (the `sounds` file lists the names)
+SOUNDS = {"recognizer_loop:wakeword": "chirp"}
 
 
 def find_driver_dir():
@@ -53,13 +58,18 @@ def find_button():
 
 
 class DKMSPatternsPlugin(PHALPlugin):
-    """Config: "states" overrides STATES entries, as {"listening": ["spin", "00c0ff", 1200]}."""
+    """Config: "states" overrides STATES entries, as {"listening": ["spin", "00c0ff", 1200]}.
+
+    "sounds" maps bus events to a driver sound name, as {"recognizer_loop:wakeword": "beep"};
+    it replaces SOUNDS. It has an effect only when the driver has a `sound` file (the AIY buzzer).
+    """
 
     def __init__(self, bus=None, config=None):
         super().__init__(bus=bus, name="ovos-PHAL-plugin-dkms-patterns", config=config)
         self.dir = find_driver_dir()
         self.states = dict(STATES)
         self.states.update({k: tuple(v) for k, v in self.config.get("states", {}).items()})
+        self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
         self.running = True
         events = {
@@ -74,6 +84,8 @@ class DKMSPatternsPlugin(PHALPlugin):
         }
         for event, state in events.items():
             self.bus.on(event, lambda m, s=state: self.show(s))
+        for event, sound in self.sounds.items():
+            self.bus.on(event, lambda m, s=sound: self.play(s))
         self.bus.on("mycroft.mic.mute", self.handle_mute)
         self.bus.on("mycroft.mic.unmute", self.handle_unmute)
         if self.dir:
@@ -105,6 +117,14 @@ class DKMSPatternsPlugin(PHALPlugin):
         except OSError as e:
             LOG.error(f"LED pattern {state}: {e}")
 
+    def play(self, sound):
+        if not self.dir or not os.path.exists(self.dir + "sound"):
+            return
+        try:
+            self.write("sound", sound)
+        except OSError as e:
+            LOG.error(f"buzzer {sound}: {e}")
+
     def handle_mute(self, message=None):
         self.muted = True
         self.show("muted")
@@ -121,7 +141,7 @@ class DKMSPatternsPlugin(PHALPlugin):
                     if len(data) < EVENT.size:
                         break
                     _, _, ev_type, code, value = EVENT.unpack(data)
-                    if ev_type == EV_KEY and code == BTN_0 and value == 1:
+                    if ev_type == EV_KEY and code in LISTEN_CODES and value == 1:
                         LOG.info("button: listen")
                         self.bus.emit(Message("mycroft.mic.listen"))
         except OSError as e:

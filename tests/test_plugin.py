@@ -57,3 +57,50 @@ def test_button_event_emits_listen(tmp_path, monkeypatch):
             break
         time.sleep(0.02)
     assert len(got) == 1
+
+
+def test_wakeword_plays_chirp_when_driver_has_sound(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    (d / "sound").write_text("off\n")
+    bus.emit(Message("recognizer_loop:wakeword"))
+    assert read(d, "sound") == "chirp"
+    assert read(d, "pattern") == "spin"
+
+
+def test_sound_config_and_no_sound_file(tmp_path, monkeypatch):
+    from ovos_bus_client.message import Message
+    for attr in ("pattern", "pattern_color", "pattern_period_ms"):
+        (tmp_path / attr).write_text("off\n")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    monkeypatch.setattr(mod, "find_button", lambda: None)
+    bus = FakeBus()
+    mod.DKMSPatternsPlugin(bus=bus, config={"sounds": {"recognizer_loop:record_end": "ok"}})
+    bus.emit(Message("recognizer_loop:wakeword"))  # no sound file: no error, no file made
+    assert not (tmp_path / "sound").exists()
+    (tmp_path / "sound").write_text("off\n")
+    bus.emit(Message("recognizer_loop:wakeword"))
+    assert read(tmp_path, "sound") == "off"
+    bus.emit(Message("recognizer_loop:record_end"))
+    assert read(tmp_path, "sound") == "ok"
+
+
+def test_aiy_button_sends_listen(tmp_path, monkeypatch):
+    import time
+    events = tmp_path / "event1"
+    events.write_bytes(mod.EVENT.pack(0, 0, mod.EV_KEY, 582, 1))
+    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
+    monkeypatch.setattr(mod, "find_button", lambda: str(events))
+    bus = FakeBus()
+    got = []
+    bus.on("mycroft.mic.listen", got.append)
+    mod.DKMSPatternsPlugin(bus=bus, config={})
+    for _ in range(50):
+        if got:
+            break
+        time.sleep(0.02)
+    assert len(got) == 1
+
+
+def test_aiy_button_name_is_known():
+    assert "aiy-button" in mod.BUTTON_NAMES
