@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ovos-PHAL-plugin-dkms-patterns"
+version = "0.0.1a1"
+description = "OVOS PHAL plugin: listener states on the sysfs pattern LEDs of our DKMS drivers, and the button as listen"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = ["ovos-plugin-manager>=0.0.26", "ovos-bus-client>=0.0.8", "ovos-utils>=0.0.38"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.entry-points."opm.phal"]
+ovos-PHAL-plugin-dkms-patterns = "ovos_PHAL_plugin_dkms_patterns:DKMSPatternsPlugin"
+
+[tool.setuptools]
+packages = ["ovos_PHAL_plugin_dkms_patterns"]

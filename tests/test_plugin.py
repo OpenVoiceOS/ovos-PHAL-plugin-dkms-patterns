@@ -1,0 +1,138 @@
+import os
+
+import pytest
+from ovos_utils.fakebus import FakeBus
+
+import ovos_PHAL_plugin_dkms_patterns as mod
+
+
+@pytest.fixture
+def plugin(tmp_path, monkeypatch):
+    for attr in ("pattern", "pattern_color", "pattern_period_ms"):
+        (tmp_path / attr).write_text("off\n")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    monkeypatch.setattr(mod, "find_button", lambda: None)
+    bus = FakeBus()
+    p = mod.DKMSPatternsPlugin(bus=bus, config={})
+    return p, bus, tmp_path
+
+
+def read(d, attr):
+    return (d / attr).read_text().strip()
+
+
+def test_listening_then_speaking_then_idle(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message("recognizer_loop:record_begin"))
+    assert (read(d, "pattern"), read(d, "pattern_color"), read(d, "pattern_period_ms")) == ("spin", "00c0ff", "1200")
+    bus.emit(Message("recognizer_loop:audio_output_start"))
+    assert (read(d, "pattern"), read(d, "pattern_color")) == ("breathe", "00ff40")
+    bus.emit(Message("recognizer_loop:audio_output_end"))
+    assert read(d, "pattern") == "off"
+
+
+def test_mute_overrides_idle(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message("mycroft.mic.mute"))
+    bus.emit(Message("ovos.utterance.handled"))
+    assert (read(d, "pattern"), read(d, "pattern_color")) == ("solid", "ff0000")
+
+
+def test_button_event_emits_listen(tmp_path, monkeypatch):
+    events = tmp_path / "event0"
+    press = mod.EVENT.pack(0, 0, mod.EV_KEY, mod.BTN_0, 1)
+    release = mod.EVENT.pack(0, 0, mod.EV_KEY, mod.BTN_0, 0)
+    events.write_bytes(press + release)
+    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
+    monkeypatch.setattr(mod, "find_button", lambda: str(events))
+    bus = FakeBus()
+    got = []
+    bus.on("mycroft.mic.listen", lambda m: got.append(m))
+    p = mod.DKMSPatternsPlugin(bus=bus, config={})
+    import time
+    for _ in range(50):
+        if got:
+            break
+        time.sleep(0.02)
+    assert len(got) == 1
+
+
+def test_wakeword_plays_chirp_when_driver_has_sound(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    (d / "sound").write_text("off\n")
+    bus.emit(Message("recognizer_loop:wakeword"))
+    assert read(d, "sound") == "chirp"
+    assert read(d, "pattern") == "spin"
+
+
+def test_sound_config_and_no_sound_file(tmp_path, monkeypatch):
+    from ovos_bus_client.message import Message
+    for attr in ("pattern", "pattern_color", "pattern_period_ms"):
+        (tmp_path / attr).write_text("off\n")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    monkeypatch.setattr(mod, "find_button", lambda: None)
+    bus = FakeBus()
+    mod.DKMSPatternsPlugin(bus=bus, config={"sounds": {"recognizer_loop:record_end": "ok"}})
+    bus.emit(Message("recognizer_loop:wakeword"))  # no sound file: no error, no file made
+    assert not (tmp_path / "sound").exists()
+    (tmp_path / "sound").write_text("off\n")
+    bus.emit(Message("recognizer_loop:wakeword"))
+    assert read(tmp_path, "sound") == "off"
+    bus.emit(Message("recognizer_loop:record_end"))
+    assert read(tmp_path, "sound") == "ok"
+
+
+def test_aiy_button_sends_listen(tmp_path, monkeypatch):
+    import time
+    events = tmp_path / "event1"
+    events.write_bytes(mod.EVENT.pack(0, 0, mod.EV_KEY, 582, 1))
+    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
+    monkeypatch.setattr(mod, "find_button", lambda: str(events))
+    bus = FakeBus()
+    got = []
+    bus.on("mycroft.mic.listen", got.append)
+    mod.DKMSPatternsPlugin(bus=bus, config={})
+    for _ in range(50):
+        if got:
+            break
+        time.sleep(0.02)
+    assert len(got) == 1
+
+
+def test_aiy_button_name_is_known():
+    assert "aiy-button" in mod.BUTTON_NAMES
+
+
+@pytest.mark.parametrize("bus_dir", [
+    "bus/spi/drivers/respeaker-2mic/spi0.0",
+    "bus/platform/drivers/aiy-patterns/aiy-patterns",
+    "bus/serial/drivers/mark1-faceplate/serial0-0",
+    "bus/platform/drivers/leds-sj201/fe20c000.sj201-leds",
+    "bus/i2c/drivers/leds-sj201-rev6/1-0004",
+])
+def test_real_driver_paths_are_found(tmp_path, monkeypatch, bus_dir):
+    d = tmp_path / bus_dir
+    d.mkdir(parents=True)
+    (d / "pattern").write_text("off\n")
+    monkeypatch.setattr(mod, "SYSFS", str(tmp_path))
+    assert mod.find_driver_dir() == str(d) + "/"
+
+
+@pytest.mark.parametrize("name", ["respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button", "sj201_buttons"])
+def test_real_button_names_are_found(tmp_path, monkeypatch, name):
+    f = tmp_path / "class/input/event3/device/name"
+    f.parent.mkdir(parents=True)
+    f.write_text(name + "\n")
+    monkeypatch.setattr(mod, "SYSFS", str(tmp_path))
+    assert mod.find_button() == "/dev/input/event3"
+
+
+def test_bad_state_config_is_ignored(tmp_path, monkeypatch):
+    (tmp_path / "pattern").write_text("off\n")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    monkeypatch.setattr(mod, "find_button", lambda: None)
+    p = mod.DKMSPatternsPlugin(bus=FakeBus(), config={"states": {"idle": ["off"]}})
+    assert p.states["idle"] == mod.STATES["idle"]
