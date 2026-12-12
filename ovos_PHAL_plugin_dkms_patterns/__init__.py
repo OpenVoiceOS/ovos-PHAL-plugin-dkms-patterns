@@ -8,6 +8,7 @@ import glob
 import os
 import struct
 import threading
+import time
 
 from ovos_bus_client.message import Message
 from ovos_plugin_manager.templates.phal import PHALPlugin
@@ -40,7 +41,7 @@ STATES = {
 }
 
 # bus event: driver sound name (the `sounds` file lists the names)
-SOUNDS = {"ovos.listener.wakeword": "chirp"}
+SOUNDS = {"ovos.listener.wakeword": "chirp", "recognizer_loop:wakeword": "chirp"}
 SAY_MAX_BYTES = 256  # the driver rejects a longer write with EINVAL
 
 
@@ -80,6 +81,7 @@ class DKMSPatternsPlugin(PHALPlugin):
                 continue
             self.states[k] = tuple(v)
         self.lock = threading.Lock()
+        self.last_say = ("", None, 0.0)
         self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
         self.running = True
@@ -94,12 +96,23 @@ class DKMSPatternsPlugin(PHALPlugin):
             "ovos.stt.failed": "idle",
             "ovos.intent.unmatched": "error",
         }
+        # older cores and listeners send only these predecessor topics
+        events.update({
+            "recognizer_loop:wakeword": "listening",
+            "recognizer_loop:record_begin": "listening",
+            "recognizer_loop:utterance": "thinking",
+            "recognizer_loop:audio_output_start": "speaking",
+            "recognizer_loop:audio_output_end": "idle",
+            "recognizer_loop:speech.recognition.unknown": "idle",
+            "complete_intent_failure": "error",
+        })
         for event, state in events.items():
             self.bus.on(event, lambda m, s=state: self.show(s))
         for event, sound in self.sounds.items():
             self.bus.on(event, lambda m, s=sound: self.play(s))
         if self.config.get("say", True):
             self.bus.on("ovos.utterance.speak", self.handle_speak)
+            self.bus.on("speak", self.handle_speak)
         self.bus.on("mycroft.mic.mute", self.handle_mute)
         self.bus.on("mycroft.mic.unmute", self.handle_unmute)
         if self.dir:
@@ -148,6 +161,12 @@ class DKMSPatternsPlugin(PHALPlugin):
         if not self.dir or not os.path.exists(self.dir + "say"):
             return
         text = message.data.get("utterance", "").replace("\n", " ")
+        # a core can send one reply on both the canonical and the predecessor topic
+        now = time.monotonic()
+        if (text, message.context.get("session", {}).get("session_id")) == self.last_say[:2] \
+                and now - self.last_say[2] < 2:
+            return
+        self.last_say = (text, message.context.get("session", {}).get("session_id"), now)
         text = text.encode()[:SAY_MAX_BYTES - 1].decode(errors="ignore")
         try:
             self.write("say", text)

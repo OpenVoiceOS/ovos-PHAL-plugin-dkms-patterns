@@ -177,3 +177,29 @@ def test_record_ended_does_not_change_the_state(plugin):
     bus.emit(Message("ovos.stt.failed"))
     bus.emit(Message("ovos.listener.record.ended"))
     assert read(d, "pattern") == "off"
+
+
+@pytest.mark.parametrize("topic,pattern", [
+    ("recognizer_loop:wakeword", "spin"),
+    ("recognizer_loop:record_begin", "spin"),
+    ("recognizer_loop:utterance", "pulse"),
+    ("recognizer_loop:audio_output_start", "breathe"),
+    ("complete_intent_failure", "strobe"),
+])
+def test_predecessor_topics_still_work(plugin, topic, pattern):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message(topic))
+    assert read(d, "pattern") == pattern
+
+
+def test_one_reply_on_both_topics_is_said_once(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    writes = []
+    p.write = lambda attr, value: writes.append((attr, value))
+    (d / "say").write_text("")
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "hi"}))
+    bus.emit(Message("speak", {"utterance": "hi"}))
+    bus.emit(Message("speak", {"utterance": "bye"}))
+    assert [w for w in writes if w[0] == "say"] == [("say", "hi"), ("say", "bye")]
