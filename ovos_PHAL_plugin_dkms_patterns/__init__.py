@@ -80,6 +80,7 @@ class DKMSPatternsPlugin(PHALPlugin):
                 continue
             self.states[k] = tuple(v)
         self.lock = threading.Lock()
+        self.state = "idle"
         self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
         self.running = True
@@ -123,6 +124,10 @@ class DKMSPatternsPlugin(PHALPlugin):
         pattern, color, period = self.states[state]
         # three writes make one state: events arrive on several bus threads
         with self.lock:
+            # hivemind-core can send record_end after the STT result
+            if state == "thinking" and self.state != "listening":
+                return
+            self.state = state
             self._write_state(state, pattern, color, period)
 
     def _write_state(self, state, pattern, color, period):

@@ -168,3 +168,12 @@ def test_say_can_be_turned_off(tmp_path, monkeypatch):
     mod.DKMSPatternsPlugin(bus=bus, config={"say": False})
     bus.emit(Message("speak", {"utterance": "hello"}))
     assert (tmp_path / "say").read_text() == ""
+
+
+def test_record_end_after_the_stt_result_keeps_idle(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message("recognizer_loop:record_begin"))
+    bus.emit(Message("recognizer_loop:speech.recognition.unknown"))
+    bus.emit(Message("recognizer_loop:record_end"))
+    assert read(d, "pattern") == "off"
