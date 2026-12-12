@@ -13,13 +13,15 @@ from ovos_bus_client.message import Message
 from ovos_plugin_manager.templates.phal import PHALPlugin
 from ovos_utils.log import LOG
 
+SYSFS = "/sys"
 DRIVER_DIRS = (
-    "/sys/bus/spi/drivers/respeaker-2mic/*/",
-    "/sys/bus/platform/drivers/aiy-patterns/*/",
-    "/sys/bus/serial/drivers/mark1-faceplate/*/",
-    "/sys/bus/i2c/drivers/leds-sj201/*/",
+    "bus/spi/drivers/respeaker-2mic/*/",
+    "bus/platform/drivers/aiy-patterns/*/",
+    "bus/serial/drivers/mark1-faceplate/*/",
+    "bus/platform/drivers/leds-sj201/*/",  # SJ201 rev 10
+    "bus/i2c/drivers/leds-sj201-rev6/*/",  # SJ201 rev 6
 )
-BUTTON_NAMES = ("respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button")
+BUTTON_NAMES = ("respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button", "sj201_buttons")
 EV_KEY = 1
 BTN_0 = 0x100
 KEY_VOICECOMMAND = 582  # the AIY bonnet button
@@ -43,17 +45,17 @@ SOUNDS = {"recognizer_loop:wakeword": "chirp"}
 
 def find_driver_dir():
     for pattern in DRIVER_DIRS:
-        for d in glob.glob(pattern):
+        for d in glob.glob(os.path.join(SYSFS, pattern)):
             if os.access(d + "pattern", os.W_OK):
                 return d
     return None
 
 
 def find_button():
-    for name_file in glob.glob("/sys/class/input/event*/device/name"):
+    for name_file in glob.glob(os.path.join(SYSFS, "class/input/event*/device/name")):
         with open(name_file) as f:
             if f.read().strip() in BUTTON_NAMES:
-                return "/dev/input/" + name_file.split("/")[4]
+                return "/dev/input/" + name_file.split("/")[-3]
     return None
 
 
@@ -68,7 +70,12 @@ class DKMSPatternsPlugin(PHALPlugin):
         super().__init__(bus=bus, name="ovos-PHAL-plugin-dkms-patterns", config=config)
         self.dir = find_driver_dir()
         self.states = dict(STATES)
-        self.states.update({k: tuple(v) for k, v in self.config.get("states", {}).items()})
+        for k, v in self.config.get("states", {}).items():
+            if len(v) != 3:
+                LOG.error(f"state {k}: expected [pattern, color, period_ms], got {v}")
+                continue
+            self.states[k] = tuple(v)
+        self.lock = threading.Lock()
         self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
         self.running = True
@@ -108,6 +115,11 @@ class DKMSPatternsPlugin(PHALPlugin):
         if self.muted and state in ("idle", "error"):
             state = "muted"
         pattern, color, period = self.states[state]
+        # three writes make one state: events arrive on several bus threads
+        with self.lock:
+            self._write_state(state, pattern, color, period)
+
+    def _write_state(self, state, pattern, color, period):
         try:
             if color:
                 self.write("pattern_color", color)

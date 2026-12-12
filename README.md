@@ -1,15 +1,27 @@
 # ovos-PHAL-plugin-dkms-patterns
 
-An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker-2mic`, `aiy-patterns`, `mark1-faceplate` and `leds-sj201`. It shows the listener states on the LEDs, and a press of the `BTN_0` button sends `mycroft.mic.listen`.
+An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker-2mic`, `aiy-patterns`, `mark1-faceplate` and `leds-sj201`. It shows the listener states on the LEDs, plays a sound on the wake word when the driver has a buzzer, and a press of the board button sends `mycroft.mic.listen`.
 
 | State | Bus messages | Pattern |
 | :--- | :--- | :--- |
 | listening | `recognizer_loop:wakeword`, `recognizer_loop:record_begin` | `spin` 00c0ff |
 | thinking | `recognizer_loop:record_end` | `pulse` 8000ff |
 | speaking | `recognizer_loop:audio_output_start` | `breathe` 00ff40 |
-| idle | `recognizer_loop:audio_output_end`, `ovos.utterance.handled` | `off` |
+| idle | `recognizer_loop:audio_output_end`, `ovos.utterance.handled`, `recognizer_loop:speech.recognition.unknown` | `off` |
 | muted | `mycroft.mic.mute` | `solid` ff0000 |
 | error | `complete_intent_failure` | `strobe` ff4000 |
+
+## Sounds and button
+
+When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` to it on `recognizer_loop:wakeword`. The config key `sounds` replaces this map of bus events to driver sound names, for example `{"recognizer_loop:wakeword": "chirp", "recognizer_loop:record_end": "ok"}`.
+
+| Board | Driver directory | Button input device | Key |
+| :--- | :--- | :--- | :--- |
+| ReSpeaker 2-mic | `/sys/bus/spi/drivers/respeaker-2mic/*/` | `respeaker_button` | `BTN_0` |
+| AIY Voice/Vision Bonnet | `/sys/bus/platform/drivers/aiy-patterns/*/` | `aiy-button` | `KEY_VOICECOMMAND` |
+| Mark 1 | `/sys/bus/serial/drivers/mark1-faceplate/*/` | `Mycroft Mark 1 faceplate` | `BTN_0` |
+| Mark II, SJ201 rev 10 | `/sys/bus/platform/drivers/leds-sj201/*/` | `sj201_buttons` | `KEY_VOICECOMMAND` |
+| Mark II, SJ201 rev 6 | `/sys/bus/i2c/drivers/leds-sj201-rev6/*/` | `sj201_buttons` | `KEY_VOICECOMMAND` |
 
 The user must be in group `gpio` (to write the LEDs) and group `input` (to read the button).
 

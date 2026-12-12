@@ -104,3 +104,35 @@ def test_aiy_button_sends_listen(tmp_path, monkeypatch):
 
 def test_aiy_button_name_is_known():
     assert "aiy-button" in mod.BUTTON_NAMES
+
+
+@pytest.mark.parametrize("bus_dir", [
+    "bus/spi/drivers/respeaker-2mic/spi0.0",
+    "bus/platform/drivers/aiy-patterns/aiy-patterns",
+    "bus/serial/drivers/mark1-faceplate/serial0-0",
+    "bus/platform/drivers/leds-sj201/fe20c000.sj201-leds",
+    "bus/i2c/drivers/leds-sj201-rev6/1-0004",
+])
+def test_real_driver_paths_are_found(tmp_path, monkeypatch, bus_dir):
+    d = tmp_path / bus_dir
+    d.mkdir(parents=True)
+    (d / "pattern").write_text("off\n")
+    monkeypatch.setattr(mod, "SYSFS", str(tmp_path))
+    assert mod.find_driver_dir() == str(d) + "/"
+
+
+@pytest.mark.parametrize("name", ["respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button", "sj201_buttons"])
+def test_real_button_names_are_found(tmp_path, monkeypatch, name):
+    f = tmp_path / "class/input/event3/device/name"
+    f.parent.mkdir(parents=True)
+    f.write_text(name + "\n")
+    monkeypatch.setattr(mod, "SYSFS", str(tmp_path))
+    assert mod.find_button() == "/dev/input/event3"
+
+
+def test_bad_state_config_is_ignored(tmp_path, monkeypatch):
+    (tmp_path / "pattern").write_text("off\n")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    monkeypatch.setattr(mod, "find_button", lambda: None)
+    p = mod.DKMSPatternsPlugin(bus=FakeBus(), config={"states": {"idle": ["off"]}})
+    assert p.states["idle"] == mod.STATES["idle"]
