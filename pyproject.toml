@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ovos-PHAL-plugin-dkms-patterns"
 version = "0.0.1a1"
-description = "OVOS PHAL plugin: listener states on the sysfs pattern LEDs of our DKMS drivers, and the button as listen"
+description = "OVOS PHAL plugin: listener states on the sysfs pattern LEDs of our DKMS drivers, with driver sounds and droid beeps"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"

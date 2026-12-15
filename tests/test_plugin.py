@@ -11,7 +11,6 @@ def plugin(tmp_path, monkeypatch):
     for attr in ("pattern", "pattern_color", "pattern_period_ms"):
         (tmp_path / attr).write_text("off\n")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     bus = FakeBus()
     p = mod.DKMSPatternsPlugin(bus=bus, config={})
     return p, bus, tmp_path
@@ -24,11 +23,11 @@ def read(d, attr):
 def test_listening_then_speaking_then_idle(plugin):
     p, bus, d = plugin
     from ovos_bus_client.message import Message
-    bus.emit(Message("recognizer_loop:record_begin"))
+    bus.emit(Message("ovos.listener.record.started"))
     assert (read(d, "pattern"), read(d, "pattern_color"), read(d, "pattern_period_ms")) == ("spin", "00c0ff", "1200")
-    bus.emit(Message("recognizer_loop:audio_output_start"))
+    bus.emit(Message("ovos.audio.output.started"))
     assert (read(d, "pattern"), read(d, "pattern_color")) == ("breathe", "00ff40")
-    bus.emit(Message("recognizer_loop:audio_output_end"))
+    bus.emit(Message("ovos.audio.output.ended"))
     assert read(d, "pattern") == "off"
 
 
@@ -40,30 +39,11 @@ def test_mute_overrides_idle(plugin):
     assert (read(d, "pattern"), read(d, "pattern_color")) == ("solid", "ff0000")
 
 
-def test_button_event_emits_listen(tmp_path, monkeypatch):
-    events = tmp_path / "event0"
-    press = mod.EVENT.pack(0, 0, mod.EV_KEY, mod.BTN_0, 1)
-    release = mod.EVENT.pack(0, 0, mod.EV_KEY, mod.BTN_0, 0)
-    events.write_bytes(press + release)
-    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
-    monkeypatch.setattr(mod, "find_button", lambda: str(events))
-    bus = FakeBus()
-    got = []
-    bus.on("mycroft.mic.listen", lambda m: got.append(m))
-    p = mod.DKMSPatternsPlugin(bus=bus, config={})
-    import time
-    for _ in range(50):
-        if got:
-            break
-        time.sleep(0.02)
-    assert len(got) == 1
-
-
 def test_wakeword_plays_chirp_when_driver_has_sound(plugin):
     p, bus, d = plugin
     from ovos_bus_client.message import Message
     (d / "sound").write_text("off\n")
-    bus.emit(Message("recognizer_loop:wakeword"))
+    bus.emit(Message("ovos.listener.wakeword"))
     assert read(d, "sound") == "chirp"
     assert read(d, "pattern") == "spin"
 
@@ -73,37 +53,15 @@ def test_sound_config_and_no_sound_file(tmp_path, monkeypatch):
     for attr in ("pattern", "pattern_color", "pattern_period_ms"):
         (tmp_path / attr).write_text("off\n")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     bus = FakeBus()
-    mod.DKMSPatternsPlugin(bus=bus, config={"sounds": {"recognizer_loop:record_end": "ok"}})
-    bus.emit(Message("recognizer_loop:wakeword"))  # no sound file: no error, no file made
+    mod.DKMSPatternsPlugin(bus=bus, config={"sounds": {"ovos.listener.record.ended": "ok"}})
+    bus.emit(Message("ovos.listener.wakeword"))  # no sound file: no error, no file made
     assert not (tmp_path / "sound").exists()
     (tmp_path / "sound").write_text("off\n")
-    bus.emit(Message("recognizer_loop:wakeword"))
+    bus.emit(Message("ovos.listener.wakeword"))
     assert read(tmp_path, "sound") == "off"
-    bus.emit(Message("recognizer_loop:record_end"))
+    bus.emit(Message("ovos.listener.record.ended"))
     assert read(tmp_path, "sound") == "ok"
-
-
-def test_aiy_button_sends_listen(tmp_path, monkeypatch):
-    import time
-    events = tmp_path / "event1"
-    events.write_bytes(mod.EVENT.pack(0, 0, mod.EV_KEY, 582, 1))
-    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
-    monkeypatch.setattr(mod, "find_button", lambda: str(events))
-    bus = FakeBus()
-    got = []
-    bus.on("mycroft.mic.listen", got.append)
-    mod.DKMSPatternsPlugin(bus=bus, config={})
-    for _ in range(50):
-        if got:
-            break
-        time.sleep(0.02)
-    assert len(got) == 1
-
-
-def test_aiy_button_name_is_known():
-    assert "aiy-button" in mod.BUTTON_NAMES
 
 
 @pytest.mark.parametrize("bus_dir", [
@@ -121,18 +79,83 @@ def test_real_driver_paths_are_found(tmp_path, monkeypatch, bus_dir):
     assert mod.find_driver_dir() == str(d) + "/"
 
 
-@pytest.mark.parametrize("name", ["respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button", "sj201_buttons"])
-def test_real_button_names_are_found(tmp_path, monkeypatch, name):
-    f = tmp_path / "class/input/event3/device/name"
-    f.parent.mkdir(parents=True)
-    f.write_text(name + "\n")
-    monkeypatch.setattr(mod, "SYSFS", str(tmp_path))
-    assert mod.find_button() == "/dev/input/event3"
-
-
 def test_bad_state_config_is_ignored(tmp_path, monkeypatch):
     (tmp_path / "pattern").write_text("off\n")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     p = mod.DKMSPatternsPlugin(bus=FakeBus(), config={"states": {"idle": ["off"]}})
     assert p.states["idle"] == mod.STATES["idle"]
+
+
+def test_speak_writes_text_to_say(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "hello there"}))  # no say file: nothing made
+    assert not (d / "say").exists()
+    (d / "say").write_text("")
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "hello\nthere?"}))
+    assert (d / "say").read_text() == "hello there?\n"
+
+
+def test_speak_is_cut_to_the_driver_limit(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    (d / "say").write_text("")
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "é" * 300}))
+    written = (d / "say").read_bytes()
+    assert len(written) == 255  # 127 two-byte letters + newline
+    assert written.decode() == "é" * 127 + "\n"
+
+
+def test_say_can_be_turned_off(tmp_path, monkeypatch):
+    from ovos_bus_client.message import Message
+    for attr in ("pattern", "pattern_color", "pattern_period_ms", "say"):
+        (tmp_path / attr).write_text("")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    bus = FakeBus()
+    mod.DKMSPatternsPlugin(bus=bus, config={"say": False})
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "hello"}))
+    assert (tmp_path / "say").read_text() == ""
+
+
+def test_record_ended_does_not_change_the_state(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message("ovos.listener.record.started"))
+    bus.emit(Message("ovos.stt.failed"))
+    bus.emit(Message("ovos.listener.record.ended"))
+    assert read(d, "pattern") == "off"
+
+
+@pytest.mark.parametrize("topic,pattern", [
+    ("recognizer_loop:wakeword", "spin"),
+    ("recognizer_loop:record_begin", "spin"),
+    ("recognizer_loop:utterance", "pulse"),
+    ("recognizer_loop:audio_output_start", "breathe"),
+    ("complete_intent_failure", "strobe"),
+])
+def test_predecessor_topics_still_work(plugin, topic, pattern):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    bus.emit(Message(topic))
+    assert read(d, "pattern") == pattern
+
+
+def test_one_message_is_said_once_and_a_repeat_is_said_again(plugin):
+    # the bus client delivers a migrated topic on both spellings; one handler runs once
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    writes = []
+    p.write = lambda attr, value: writes.append((attr, value))
+    (d / "say").write_text("")
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "ok"}))
+    bus.emit(Message("speak", {"utterance": "ok"}))
+    assert [w for w in writes if w[0] == "say"] == [("say", "ok"), ("say", "ok")]
+
+
+def test_one_state_message_writes_the_state_once(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    writes = []
+    p.write = lambda attr, value: writes.append((attr, value))
+    bus.emit(Message("ovos.listener.record.started"))
+    assert writes == [("pattern_color", "00c0ff"), ("pattern_period_ms", 1200), ("pattern", "spin")]
