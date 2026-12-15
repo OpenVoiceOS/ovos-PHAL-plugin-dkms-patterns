@@ -11,7 +11,6 @@ def plugin(tmp_path, monkeypatch):
     for attr in ("pattern", "pattern_color", "pattern_period_ms"):
         (tmp_path / attr).write_text("off\n")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     bus = FakeBus()
     p = mod.DKMSPatternsPlugin(bus=bus, config={})
     return p, bus, tmp_path
@@ -40,25 +39,6 @@ def test_mute_overrides_idle(plugin):
     assert (read(d, "pattern"), read(d, "pattern_color")) == ("solid", "ff0000")
 
 
-def test_button_event_emits_listen(tmp_path, monkeypatch):
-    events = tmp_path / "event0"
-    press = mod.EVENT.pack(0, 0, mod.EV_KEY, mod.BTN_0, 1)
-    release = mod.EVENT.pack(0, 0, mod.EV_KEY, mod.BTN_0, 0)
-    events.write_bytes(press + release)
-    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
-    monkeypatch.setattr(mod, "find_button", lambda: str(events))
-    bus = FakeBus()
-    got = []
-    bus.on("ovos.mic.listen", lambda m: got.append(m))
-    p = mod.DKMSPatternsPlugin(bus=bus, config={})
-    import time
-    for _ in range(50):
-        if got:
-            break
-        time.sleep(0.02)
-    assert len(got) == 1
-
-
 def test_wakeword_plays_chirp_when_driver_has_sound(plugin):
     p, bus, d = plugin
     from ovos_bus_client.message import Message
@@ -73,7 +53,6 @@ def test_sound_config_and_no_sound_file(tmp_path, monkeypatch):
     for attr in ("pattern", "pattern_color", "pattern_period_ms"):
         (tmp_path / attr).write_text("off\n")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     bus = FakeBus()
     mod.DKMSPatternsPlugin(bus=bus, config={"sounds": {"ovos.listener.record.ended": "ok"}})
     bus.emit(Message("ovos.listener.wakeword"))  # no sound file: no error, no file made
@@ -83,27 +62,6 @@ def test_sound_config_and_no_sound_file(tmp_path, monkeypatch):
     assert read(tmp_path, "sound") == "off"
     bus.emit(Message("ovos.listener.record.ended"))
     assert read(tmp_path, "sound") == "ok"
-
-
-def test_aiy_button_sends_listen(tmp_path, monkeypatch):
-    import time
-    events = tmp_path / "event1"
-    events.write_bytes(mod.EVENT.pack(0, 0, mod.EV_KEY, 582, 1))
-    monkeypatch.setattr(mod, "DRIVER_DIRS", ())
-    monkeypatch.setattr(mod, "find_button", lambda: str(events))
-    bus = FakeBus()
-    got = []
-    bus.on("ovos.mic.listen", got.append)
-    mod.DKMSPatternsPlugin(bus=bus, config={})
-    for _ in range(50):
-        if got:
-            break
-        time.sleep(0.02)
-    assert len(got) == 1
-
-
-def test_aiy_button_name_is_known():
-    assert "aiy-button" in mod.BUTTON_NAMES
 
 
 @pytest.mark.parametrize("bus_dir", [
@@ -121,19 +79,9 @@ def test_real_driver_paths_are_found(tmp_path, monkeypatch, bus_dir):
     assert mod.find_driver_dir() == str(d) + "/"
 
 
-@pytest.mark.parametrize("name", ["respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button", "sj201_buttons"])
-def test_real_button_names_are_found(tmp_path, monkeypatch, name):
-    f = tmp_path / "class/input/event3/device/name"
-    f.parent.mkdir(parents=True)
-    f.write_text(name + "\n")
-    monkeypatch.setattr(mod, "SYSFS", str(tmp_path))
-    assert mod.find_button() == "/dev/input/event3"
-
-
 def test_bad_state_config_is_ignored(tmp_path, monkeypatch):
     (tmp_path / "pattern").write_text("off\n")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     p = mod.DKMSPatternsPlugin(bus=FakeBus(), config={"states": {"idle": ["off"]}})
     assert p.states["idle"] == mod.STATES["idle"]
 
@@ -163,7 +111,6 @@ def test_say_can_be_turned_off(tmp_path, monkeypatch):
     for attr in ("pattern", "pattern_color", "pattern_period_ms", "say"):
         (tmp_path / attr).write_text("")
     monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
-    monkeypatch.setattr(mod, "find_button", lambda: None)
     bus = FakeBus()
     mod.DKMSPatternsPlugin(bus=bus, config={"say": False})
     bus.emit(Message("ovos.utterance.speak", {"utterance": "hello"}))

@@ -1,6 +1,6 @@
 # ovos-PHAL-plugin-dkms-patterns
 
-An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker-2mic`, `aiy-patterns`, `mark1-faceplate` and `leds-sj201`. It shows the listener states on the LEDs, plays a sound on the wake word when the driver has a buzzer, and a press of the board button sends `ovos.mic.listen`.
+An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker-2mic`, `aiy-patterns`, `mark1-faceplate` and `leds-sj201`. It shows the listener states on the LEDs, and it plays a sound on the wake word when the driver has a buzzer.
 
 | State | Bus messages | Pattern |
 | :--- | :--- | :--- |
@@ -11,21 +11,25 @@ An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker
 | muted | `mycroft.mic.mute` | `solid` ff0000 |
 | error | `ovos.intent.unmatched` | `strobe` ff4000 |
 
-## Sounds and button
+## Sounds
 
 When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` to it on `ovos.listener.wakeword`. The config key `sounds` replaces this map of bus events to driver sound names, for example `{"ovos.listener.wakeword": "chirp", "ovos.listener.record.ended": "ok"}`.
 
 When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `ovos.utterance.speak` message to it, and the buzzer plays the text as droid beeps. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
 
-| Board | Driver directory | Button input device | Key |
-| :--- | :--- | :--- | :--- |
-| ReSpeaker 2-mic | `/sys/bus/spi/drivers/respeaker-2mic/*/` | `respeaker_button` | `BTN_0` |
-| AIY Voice/Vision Bonnet | `/sys/bus/platform/drivers/aiy-patterns/*/` | `aiy-button` | `KEY_VOICECOMMAND` |
-| Mark 1 | `/sys/bus/serial/drivers/mark1-faceplate/*/` | `Mycroft Mark 1 faceplate` | `BTN_0` |
-| Mark II, SJ201 rev 10 | `/sys/bus/platform/drivers/leds-sj201/*/` | `sj201_buttons` | `KEY_VOICECOMMAND` |
-| Mark II, SJ201 rev 6 | `/sys/bus/i2c/drivers/leds-sj201-rev6/*/` | `sj201_buttons` | `KEY_VOICECOMMAND` |
+## Boards
 
-The user must be in group `gpio` (to write the LEDs) and group `input` (to read the button).
+| Board | Driver directory |
+| :--- | :--- |
+| ReSpeaker 2-mic | `/sys/bus/spi/drivers/respeaker-2mic/*/` |
+| AIY Voice/Vision Bonnet | `/sys/bus/platform/drivers/aiy-patterns/*/` |
+| Mark 1 | `/sys/bus/serial/drivers/mark1-faceplate/*/` |
+| Mark II, SJ201 rev 10 | `/sys/bus/platform/drivers/leds-sj201/*/` |
+| Mark II, SJ201 rev 6 | `/sys/bus/i2c/drivers/leds-sj201-rev6/*/` |
+
+The user must be in group `gpio` to write the LEDs.
+
+The plugin does not read the board buttons. Each driver reports its buttons as a standard input device, and ovos-PHAL-plugin-hotkeys maps the key codes to bus messages.
 
 ## Configuration
 

@@ -1,16 +1,14 @@
-"""Show the listener states on a pattern LED driver, and turn a button press into "listen".
+"""Show the listener states on a pattern LED driver.
 
 The drivers respeaker-2mic, aiy-patterns, mark1-faceplate and leds-sj201 have the same
-sysfs pattern files (pattern, pattern_color, pattern_period_ms, ...). The button is an
-input device that sends BTN_0 (respeaker-2mic gpio-keys, the Mark 1 knob click).
+sysfs pattern files (pattern, pattern_color, pattern_period_ms, ...). The buttons of these
+boards are standard input devices: ovos-PHAL-plugin-hotkeys maps them to bus messages.
 """
 import glob
 import os
-import struct
 import threading
 import time
 
-from ovos_bus_client.message import Message
 from ovos_plugin_manager.templates.phal import PHALPlugin
 from ovos_utils.log import LOG
 
@@ -22,13 +20,6 @@ DRIVER_DIRS = (
     "bus/platform/drivers/leds-sj201/*/",  # SJ201 rev 10
     "bus/i2c/drivers/leds-sj201-rev6/*/",  # SJ201 rev 6
 )
-BUTTON_NAMES = ("respeaker_button", "Mycroft Mark 1 faceplate", "aiy-button", "sj201_buttons")
-EV_KEY = 1
-BTN_0 = 0x100
-KEY_VOICECOMMAND = 582  # the AIY bonnet button
-LISTEN_CODES = (BTN_0, KEY_VOICECOMMAND)
-# struct input_event: timeval (two longs), type, code, value
-EVENT = struct.Struct("llHHi")
 
 # state: (pattern, color, period_ms)
 STATES = {
@@ -50,14 +41,6 @@ def find_driver_dir():
         for d in glob.glob(os.path.join(SYSFS, pattern)):
             if os.access(d + "pattern", os.W_OK):
                 return d
-    return None
-
-
-def find_button():
-    for name_file in glob.glob(os.path.join(SYSFS, "class/input/event*/device/name")):
-        with open(name_file) as f:
-            if f.read().strip() in BUTTON_NAMES:
-                return "/dev/input/" + name_file.split("/")[-3]
     return None
 
 
@@ -84,7 +67,6 @@ class DKMSPatternsPlugin(PHALPlugin):
         self.last_say = ("", None, 0.0)
         self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
-        self.running = True
         # canonical topics: OVOS-AUDIO-IN-1, OVOS-PIPELINE-1, OVOS-AUDIO-1
         events = {
             "ovos.listener.wakeword": "listening",
@@ -120,10 +102,6 @@ class DKMSPatternsPlugin(PHALPlugin):
             self.show("idle")
         else:
             LOG.warning("no pattern LED driver found")
-        self.button = find_button()
-        if self.button:
-            LOG.info(f"button: {self.button}")
-            threading.Thread(target=self.read_button, daemon=True).start()
 
     def write(self, attr, value):
         with open(self.dir + attr, "w") as f:
@@ -181,21 +159,6 @@ class DKMSPatternsPlugin(PHALPlugin):
         self.muted = False
         self.show("idle")
 
-    def read_button(self):
-        try:
-            with open(self.button, "rb") as dev:
-                while self.running:
-                    data = dev.read(EVENT.size)
-                    if len(data) < EVENT.size:
-                        break
-                    _, _, ev_type, code, value = EVENT.unpack(data)
-                    if ev_type == EV_KEY and code in LISTEN_CODES and value == 1:
-                        LOG.info("button: listen")
-                        self.bus.emit(Message("ovos.mic.listen"))
-        except OSError as e:
-            LOG.error(f"button {self.button}: {e}")
-
     def shutdown(self):
-        self.running = False
         self.show("idle")
         super().shutdown()
