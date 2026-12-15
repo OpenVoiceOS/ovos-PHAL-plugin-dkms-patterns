@@ -11,7 +11,7 @@ An OVOS PHAL plugin for the LED drivers with the sysfs pattern files: `respeaker
 | muted | `mycroft.mic.mute` | `solid` ff0000 |
 | error | `ovos.intent.unmatched` | `strobe` ff4000 |
 
-The plugin also listens on the older topics that listeners and cores before the `ovos.*` topics send: `recognizer_loop:wakeword`, `recognizer_loop:record_begin`, `recognizer_loop:utterance`, `recognizer_loop:audio_output_start`, `recognizer_loop:audio_output_end`, `recognizer_loop:speech.recognition.unknown`, `complete_intent_failure` and `speak`. One message shows its state once, also when the bus client delivers it on both topics.
+The plugin also listens on the older topics that listeners and cores before the `ovos.*` topics send: `recognizer_loop:wakeword`, `recognizer_loop:record_begin`, `recognizer_loop:utterance`, `recognizer_loop:audio_output_start`, `recognizer_loop:audio_output_end`, `recognizer_loop:speech.recognition.unknown`, `complete_intent_failure` and `speak`. With `ovos-bus-client` 2.8.3a1 or later, one message shows its state once, also when the bus client delivers it on both topics. An older bus client delivers a message only on the topic that the sender used.
 
 ## Sounds
 

@@ -9,7 +9,7 @@ description = "OVOS PHAL plugin: listener states on the sysfs pattern LEDs of ou
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.10"
-dependencies = ["ovos-plugin-manager>=0.0.26", "ovos-bus-client>=2.8.3a1", "ovos-utils>=0.0.38"]
+dependencies = ["ovos-plugin-manager>=0.0.26", "ovos-bus-client>=0.0.8", "ovos-utils>=0.0.38"]
 
 [project.optional-dependencies]
 test = ["pytest"]
