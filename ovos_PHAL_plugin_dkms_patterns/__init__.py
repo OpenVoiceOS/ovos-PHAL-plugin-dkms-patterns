@@ -7,7 +7,6 @@ boards are standard input devices: ovos-PHAL-plugin-hotkeys maps them to bus mes
 import glob
 import os
 import threading
-import time
 
 from ovos_plugin_manager.templates.phal import PHALPlugin
 from ovos_utils.log import LOG
@@ -64,7 +63,6 @@ class DKMSPatternsPlugin(PHALPlugin):
                 continue
             self.states[k] = tuple(v)
         self.lock = threading.Lock()
-        self.last_say = ("", None, 0.0)
         self.sounds = self.config.get("sounds", SOUNDS)
         self.muted = False
         # canonical topics: OVOS-AUDIO-IN-1, OVOS-PIPELINE-1, OVOS-AUDIO-1
@@ -88,10 +86,14 @@ class DKMSPatternsPlugin(PHALPlugin):
             "recognizer_loop:speech.recognition.unknown": "idle",
             "complete_intent_failure": "error",
         })
+        # One handler object per state and per sound: the bus client runs a handler that is
+        # subscribed to both spellings of a migrated topic once per event.
+        show = {s: (lambda m, s=s: self.show(s)) for s in set(events.values())}
+        play = {s: (lambda m, s=s: self.play(s)) for s in set(self.sounds.values())}
         for event, state in events.items():
-            self.bus.on(event, lambda m, s=state: self.show(s))
+            self.bus.on(event, show[state])
         for event, sound in self.sounds.items():
-            self.bus.on(event, lambda m, s=sound: self.play(s))
+            self.bus.on(event, play[sound])
         if self.config.get("say", True):
             self.bus.on("ovos.utterance.speak", self.handle_speak)
             self.bus.on("speak", self.handle_speak)
@@ -139,12 +141,6 @@ class DKMSPatternsPlugin(PHALPlugin):
         if not self.dir or not os.path.exists(self.dir + "say"):
             return
         text = message.data.get("utterance", "").replace("\n", " ")
-        # a core can send one reply on both the canonical and the predecessor topic
-        now = time.monotonic()
-        if (text, message.context.get("session", {}).get("session_id")) == self.last_say[:2] \
-                and now - self.last_say[2] < 2:
-            return
-        self.last_say = (text, message.context.get("session", {}).get("session_id"), now)
         text = text.encode()[:SAY_MAX_BYTES - 1].decode(errors="ignore")
         try:
             self.write("say", text)

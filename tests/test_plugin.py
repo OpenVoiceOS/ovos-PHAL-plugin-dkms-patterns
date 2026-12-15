@@ -140,13 +140,22 @@ def test_predecessor_topics_still_work(plugin, topic, pattern):
     assert read(d, "pattern") == pattern
 
 
-def test_one_reply_on_both_topics_is_said_once(plugin):
+def test_one_message_is_said_once_and_a_repeat_is_said_again(plugin):
+    # the bus client delivers a migrated topic on both spellings; one handler runs once
     p, bus, d = plugin
     from ovos_bus_client.message import Message
     writes = []
     p.write = lambda attr, value: writes.append((attr, value))
     (d / "say").write_text("")
-    bus.emit(Message("ovos.utterance.speak", {"utterance": "hi"}))
-    bus.emit(Message("speak", {"utterance": "hi"}))
-    bus.emit(Message("speak", {"utterance": "bye"}))
-    assert [w for w in writes if w[0] == "say"] == [("say", "hi"), ("say", "bye")]
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "ok"}))
+    bus.emit(Message("speak", {"utterance": "ok"}))
+    assert [w for w in writes if w[0] == "say"] == [("say", "ok"), ("say", "ok")]
+
+
+def test_one_state_message_writes_the_state_once(plugin):
+    p, bus, d = plugin
+    from ovos_bus_client.message import Message
+    writes = []
+    p.write = lambda attr, value: writes.append((attr, value))
+    bus.emit(Message("ovos.listener.record.started"))
+    assert writes == [("pattern_color", "00c0ff"), ("pattern_period_ms", 1200), ("pattern", "spin")]
