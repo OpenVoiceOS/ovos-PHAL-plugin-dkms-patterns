@@ -24,7 +24,25 @@ When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` t
 }
 ```
 
-When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `ovos.utterance.speak` message to it, and the buzzer plays the text as droid beeps. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
+When the driver has a `say` file (the AIY buzzer), the buzzer plays the answers of the assistant as droid beeps. It plays only the answers for its own device. A satellite is a device that sends its requests to another OVOS device: the answer to a satellite does not sound on that other device. To turn the answer beeps off and keep the wake-word chirp, set `say` to `false` in the config of this plugin in `mycroft.conf`:
+
+```json
+"PHAL": {
+  "ovos-PHAL-plugin-dkms-patterns": {"say": false}
+}
+```
+
+The plugin writes the text of an `ovos.utterance.speak` message to the `say` file when the `session_id` of the message is `default`, or is the session of the bus client that the plugin uses (on a satellite, a named session). A message with no session is part of `default`. The driver takes at most 256 bytes, so the plugin cuts longer text.
+
+An application whose bus client has its own session must name the session `default` in the message context, as in this example. `bus` is the connected bus client of the application. A `session_id` in the message data, or directly in the context, has no effect, and the buzzer stays silent.
+
+```python
+from ovos_bus_client.message import Message
+
+bus.emit(Message("ovos.utterance.speak",
+                 {"utterance": "hello"},
+                 {"session": {"session_id": "default"}}))
+```
 
 ## Boards
 
