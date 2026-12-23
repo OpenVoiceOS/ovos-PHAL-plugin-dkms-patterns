@@ -24,7 +24,15 @@ When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` t
 }
 ```
 
-When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `ovos.utterance.speak` message of the local session to it, and the buzzer plays the text as droid beeps. The local session is `default`. On a satellite, it is also the session of the satellite's own bus client. The buzzer does not play the speech of other sessions, so the answer to a satellite sounds on that satellite and not on the device that serves it. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
+When the driver has a `say` file (the AIY buzzer), the buzzer plays the answers of the assistant as droid beeps. It plays only the answers for its own device. A satellite is a device that sends its requests to another OVOS device: the answer to a satellite does not sound on that other device. To turn the beeps off, set `say` to `false` in the config of this plugin:
+
+```json
+"PHAL": {
+  "ovos-PHAL-plugin-dkms-patterns": {"say": false}
+}
+```
+
+The plugin writes the text of an `ovos.utterance.speak` message to the `say` file when the `session_id` of the message is `default`, or is the session of the bus client that the plugin uses (on a satellite, a named session). A message with no session is part of `default`. An application whose bus client has its own session must send `session_id` `default` to use the buzzer. The driver takes at most 256 bytes, so the plugin cuts longer text.
 
 ## Boards
 
