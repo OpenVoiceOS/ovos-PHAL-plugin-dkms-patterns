@@ -24,7 +24,7 @@ When the driver has a `sound` file (the AIY buzzer), the plugin writes `chirp` t
 }
 ```
 
-When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `ovos.utterance.speak` message to it, and the buzzer plays the text as droid beeps. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
+When the driver has a `say` file (the AIY buzzer), the plugin writes the text of each `ovos.utterance.speak` message of the local session to it, and the buzzer plays the text as droid beeps. The local session is `default`. On a satellite, it is also the session of the satellite's own bus client. The buzzer does not play the speech of other sessions, so the answer to a satellite sounds on that satellite and not on the device that serves it. The driver takes at most 256 bytes, so the plugin cuts longer text. Set the config key `say` to `false` to stop this.
 
 ## Boards
 

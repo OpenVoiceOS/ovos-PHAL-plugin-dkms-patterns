@@ -8,6 +8,7 @@ import glob
 import os
 import threading
 
+from ovos_bus_client.session import SessionManager
 from ovos_plugin_manager.templates.phal import PHALPlugin
 from ovos_utils.log import LOG
 
@@ -49,8 +50,8 @@ class DKMSPatternsPlugin(PHALPlugin):
     "sounds" maps bus events to a driver sound name, as {"ovos.listener.wakeword": "beep"};
     it replaces SOUNDS. It has an effect only when the driver has a `sound` file (the AIY buzzer).
 
-    "say" (default true): write the text of each "ovos.utterance.speak" message to the driver's `say` file,
-    which plays it as droid beeps. It has an effect only when the driver has a `say` file.
+    "say" (default true): write the text of each "ovos.utterance.speak" message of the local session to the
+    driver's `say` file, which plays it as droid beeps. It has an effect only when the driver has a `say` file.
     """
 
     def __init__(self, bus=None, config=None):
@@ -139,6 +140,10 @@ class DKMSPatternsPlugin(PHALPlugin):
 
     def handle_speak(self, message):
         if not self.dir or not os.path.exists(self.dir + "say"):
+            return
+        # OVOS-AUDIO-1 §4.1: play only the local session. That is "default", or the
+        # named session of the bus client that this plugin runs on.
+        if SessionManager.get(message).session_id not in ("default", self.bus.session_id):
             return
         text = message.data.get("utterance", "").replace("\n", " ")
         text = text.encode()[:SAY_MAX_BYTES - 1].decode(errors="ignore")

@@ -168,7 +168,6 @@ def make_say_plugin(tmp_path, monkeypatch, bus):
     return mod.DKMSPatternsPlugin(bus=bus, config={})
 
 
-@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-PHAL-plugin-dkms-patterns#5")
 @pytest.mark.parametrize("topic", ["ovos.utterance.speak", "speak"])
 @pytest.mark.parametrize("own_session", ["default", "sat-7"])
 def test_speech_of_another_session_is_not_said(tmp_path, monkeypatch, topic, own_session):
@@ -178,6 +177,8 @@ def test_speech_of_another_session_is_not_said(tmp_path, monkeypatch, topic, own
     make_say_plugin(tmp_path, monkeypatch, bus)
     bus.emit(Message(topic, {"utterance": "hello"}, {"session": {"session_id": "abc"}}))
     assert (tmp_path / "say").read_text() == ""
+    bus.emit(Message(topic, {"utterance": "local"}))  # the same path says the local session
+    assert (tmp_path / "say").read_text() == "local\n"
 
 
 @pytest.mark.parametrize("own_session,context", [
