@@ -159,3 +159,39 @@ def test_one_state_message_writes_the_state_once(plugin):
     p.write = lambda attr, value: writes.append((attr, value))
     bus.emit(Message("ovos.listener.record.started"))
     assert writes == [("pattern_color", "00c0ff"), ("pattern_period_ms", 1200), ("pattern", "spin")]
+
+
+def make_say_plugin(tmp_path, monkeypatch, bus):
+    for attr in ("pattern", "pattern_color", "pattern_period_ms", "say"):
+        (tmp_path / attr).write_text("")
+    monkeypatch.setattr(mod, "DRIVER_DIRS", (str(tmp_path) + "/",))
+    return mod.DKMSPatternsPlugin(bus=bus, config={})
+
+
+@pytest.mark.xfail(strict=True, raises=AssertionError, reason="ovos-PHAL-plugin-dkms-patterns#5")
+@pytest.mark.parametrize("topic", ["ovos.utterance.speak", "speak"])
+@pytest.mark.parametrize("own_session", ["default", "sat-7"])
+def test_speech_of_another_session_is_not_said(tmp_path, monkeypatch, topic, own_session):
+    from ovos_bus_client.message import Message
+    from ovos_bus_client.session import Session
+    bus = FakeBus(session=Session(own_session))
+    make_say_plugin(tmp_path, monkeypatch, bus)
+    bus.emit(Message(topic, {"utterance": "hello"}, {"session": {"session_id": "abc"}}))
+    assert (tmp_path / "say").read_text() == ""
+
+
+@pytest.mark.parametrize("own_session,context", [
+    ("default", {}),
+    ("default", {"session": {"session_id": "default"}}),
+    ("sat-7", {}),
+    ("sat-7", {"session": {"session_id": "sat-7"}}),
+    ("sat-7", {"session": {"session_id": "default"}}),
+])
+def test_speech_of_the_local_session_is_said(tmp_path, monkeypatch, own_session, context):
+    # the bus client of a satellite has a named session
+    from ovos_bus_client.message import Message
+    from ovos_bus_client.session import Session
+    bus = FakeBus(session=Session(own_session))
+    make_say_plugin(tmp_path, monkeypatch, bus)
+    bus.emit(Message("ovos.utterance.speak", {"utterance": "hello"}, context))
+    assert (tmp_path / "say").read_text() == "hello\n"
