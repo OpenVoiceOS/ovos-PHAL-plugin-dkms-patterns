@@ -196,3 +196,12 @@ def test_speech_of_the_local_session_is_said(tmp_path, monkeypatch, own_session,
     make_say_plugin(tmp_path, monkeypatch, bus)
     bus.emit(Message("ovos.utterance.speak", {"utterance": "hello"}, context))
     assert (tmp_path / "say").read_text() == "hello\n"
+
+
+def test_speech_with_no_session_is_said(tmp_path, monkeypatch):
+    # FakeBus.emit adds the session of the bus, so call the handler directly
+    from ovos_bus_client.message import Message
+    from ovos_bus_client.session import Session
+    p = make_say_plugin(tmp_path, monkeypatch, FakeBus(session=Session("sat-7")))
+    p.handle_speak(Message("ovos.utterance.speak", {"utterance": "hello"}))
+    assert (tmp_path / "say").read_text() == "hello\n"
