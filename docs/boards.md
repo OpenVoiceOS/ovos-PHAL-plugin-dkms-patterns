@@ -57,7 +57,7 @@ Set the board in its config. The presets are `mark2`, `mark1`, `respeaker` and `
 }
 ```
 
-The `mark1` preset sends `mycroft.mic.mute.toggle` for the mute key. This plugin does not listen for that message, so the LEDs do not show the muted state.
+The `mark1` preset sends `mycroft.mic.mute.toggle` for the mute key. This plugin does not listen for that message, so the LEDs do not show the muted state. See [issue #7](https://github.com/OpenVoiceOS/ovos-PHAL-plugin-dkms-patterns/issues/7).
 
 ## Mark II
 
