@@ -43,4 +43,6 @@ The tests enforce these rules:
 - The `say` text has at most 255 bytes and one newline.
 - A `states` entry with a length other than three keeps the default.
 - The plugin finds each of the five driver directories.
-- The older `recognizer_loop:*` and `complete_intent_failure` topics still work.
+- The older topics `recognizer_loop:wakeword`, `recognizer_loop:record_begin`, `recognizer_loop:utterance`, `recognizer_loop:audio_output_start` and `complete_intent_failure` set their states.
+
+No test covers the older topics `recognizer_loop:audio_output_end` and `recognizer_loop:speech.recognition.unknown`.

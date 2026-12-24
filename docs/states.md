@@ -17,9 +17,12 @@ The plugin keeps no order between states. Each message sets its state, except as
 stateDiagram-v2
     idle --> listening: ovos.listener.record.started
     listening --> thinking: ovos.utterance.handle
-    thinking --> speaking: ovos.audio.output.started
+    thinking --> idle: ovos.utterance.handled
+    idle --> speaking: ovos.audio.output.started
     speaking --> idle: ovos.audio.output.ended
 ```
+
+A skill usually speaks and does not wait for the speech. Its handler then ends before the speech starts, so the LEDs can show `idle` between `thinking` and `speaking`. When the skill waits for its speech, `speaking` comes directly after `thinking`.
 
 ## Patterns
 

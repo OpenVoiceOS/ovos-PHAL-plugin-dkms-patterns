@@ -70,6 +70,8 @@ The plugin writes `00c0ff` to the file `pattern_color`, `1200` to `pattern_perio
 | [LED states](docs/states.md) | The bus messages, the patterns and how to change them |
 | [Buzzer](docs/buzzer.md) | The wake word sound and the droid beeps |
 
+The [PHAL page of the OpenVoiceOS manual](https://openvoiceos.github.io/beta-technical-manual/phal/) tells you how PHAL loads and configures its plugins.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
